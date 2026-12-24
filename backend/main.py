@@ -3,7 +3,7 @@ import jwt
 from fastapi import HTTPException,FastAPI
 from pydantic import BaseModel, Field
 from config import settings
-from database import get_doctor_password_hash
+from database import get_doctor_password_hash, get_receptionist_password_hash
 from security import verify_password
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from database import get_doctor_password_hash, get_doctor_schedule
@@ -20,6 +20,10 @@ app.add_middleware(
 
 class DoctorLogin(BaseModel):
     doctor_id: int = Field(gt=0, le=2147483647)
+    password: str
+
+class ReceptionistLogin(BaseModel):
+    receptionist_id: int = Field(gt=0 , le=2147483647)
     password: str
 
 @app.post("/token")
@@ -94,3 +98,16 @@ def read_my_schedule(account: str = Depends(get_current_account)):
 
     print( )
 
+@app.post("/receptionist/login")
+def login_receptionist(details: ReceptionistLogin):
+    stored_hash = get_receptionist_password_hash(details.receptionist_id)
+    if stored_hash is None:
+        raise HTTPException(status_code=401, detail = " Invalid Id or password")
+    password_matches = verify_password(details.password, stored_hash)  
+    if not password_matches:
+        raise HTTPException(status_code = 401 , detail = " Invalid Id or password")
+    subject =f"receptionist:{details.receptionist_id}"
+    expires = datetime.now(timezone.utc) + timedelta(minutes=30)
+    payload = {"sub": subject, "exp": expires}
+    token = jwt.encode(payload, settings.JWT_SECRET, algorithm="HS256")
+    return {"access_token": token, "token_type": "bearer"}
